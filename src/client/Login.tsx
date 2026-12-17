@@ -191,7 +191,10 @@ function NewAccountFields() {
         <input name="email" type="email" autoComplete="email" required />
       </label>
       <label>
-        Password <span className="muted">(12+ characters)</span>
+        {/* A wrapper, because the label is a grid: bare text and the hint would land on separate rows. */}
+        <span>
+          Password <span className="muted">(12+ characters)</span>
+        </span>
         <input name="password" type="password" autoComplete="new-password" minLength={12} required />
       </label>
     </>

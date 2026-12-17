@@ -367,6 +367,14 @@ label.check input {
   background: var(--surface);
 }
 
+/* View-only: just the chips, not a box that looks typeable. */
+.label-input.read-only {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 400;
+}
+
 .label-input input {
   flex: 1;
   min-width: 8rem;

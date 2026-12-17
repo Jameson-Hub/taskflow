@@ -174,8 +174,18 @@ export function LabelChip({ name, onRemove }: { name: string; onRemove?: () => v
   );
 }
 
-/** Type a label and press Enter or comma; known labels are suggested. */
-export function LabelInput({ value, known, onChange }: { value: string[]; known: string[]; onChange: (labels: string[]) => void }) {
+/** Type a label and press Enter or comma; known labels are suggested. Read-only shows just the chips. */
+export function LabelInput({
+  value,
+  known,
+  onChange,
+  readOnly = false,
+}: {
+  value: string[];
+  known: string[];
+  onChange: (labels: string[]) => void;
+  readOnly?: boolean;
+}) {
   const [text, setText] = useState("");
 
   function add() {
@@ -191,6 +201,14 @@ export function LabelInput({ value, known, onChange }: { value: string[]; known:
     } else if (e.key === "Backspace" && !text && value.length) {
       onChange(value.slice(0, -1));
     }
+  }
+
+  if (readOnly) {
+    return (
+      <div className="label-input read-only">
+        {value.length ? value.map((label) => <LabelChip key={label} name={label} />) : <span className="muted">None</span>}
+      </div>
+    );
   }
 
   return (
@@ -222,8 +240,16 @@ export function LabelInput({ value, known, onChange }: { value: string[]; known:
   );
 }
 
-/** Editable checklist: tick, remove, and add items (Enter). Changes save with the task. */
-export function Checklist({ items, onChange }: { items: ChecklistItem[]; onChange: (items: ChecklistItem[]) => void }) {
+/** Tick, remove, and add items (Enter). Changes save with the task. Read-only shows the items and ticks only. */
+export function Checklist({
+  items,
+  onChange,
+  readOnly = false,
+}: {
+  items: ChecklistItem[];
+  onChange: (items: ChecklistItem[]) => void;
+  readOnly?: boolean;
+}) {
   const [text, setText] = useState("");
   const update = (index: number, change: Partial<ChecklistItem>) =>
     onChange(items.map((item, i) => (i === index ? { ...item, ...change } : item)));
@@ -249,18 +275,21 @@ export function Checklist({ items, onChange }: { items: ChecklistItem[]; onChang
               <input type="checkbox" checked={item.done} onChange={(e) => update(i, { done: e.target.checked })} />
               <span className={item.done ? "done" : ""}>{item.text}</span>
             </label>
-            <button
-              type="button"
-              className="ghost small"
-              aria-label={`Remove "${item.text}"`}
-              onClick={() => onChange(items.filter((_, j) => j !== i))}
-            >
-              ×
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                className="ghost small"
+                aria-label={`Remove "${item.text}"`}
+                onClick={() => onChange(items.filter((_, j) => j !== i))}
+              >
+                ×
+              </button>
+            )}
           </li>
         ))}
       </ul>
-      {items.length < MAX_CHECKLIST && (
+      {readOnly && items.length === 0 && <span className="muted">None</span>}
+      {!readOnly && items.length < MAX_CHECKLIST && (
         <input
           aria-label="Add a checklist item"
           placeholder="Add an item…"

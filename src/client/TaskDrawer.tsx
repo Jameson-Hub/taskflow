@@ -208,9 +208,14 @@ export function TaskDrawer({ task, user, team, labels, onClose, onChanged, onDel
           {/* htmlFor points at the text box; otherwise a click on the caption would press the first chip's remove button. */}
           <label htmlFor="label-input">
             Labels
-            <LabelInput value={draft.labels} known={labels} onChange={(next) => setDraft({ ...draft, labels: next })} />
+            <LabelInput
+              value={draft.labels}
+              known={labels}
+              readOnly={!editable}
+              onChange={(next) => setDraft({ ...draft, labels: next })}
+            />
           </label>
-          <Checklist items={draft.checklist} onChange={(next) => setDraft({ ...draft, checklist: next })} />
+          <Checklist items={draft.checklist} readOnly={!editable} onChange={(next) => setDraft({ ...draft, checklist: next })} />
         </fieldset>
 
         <ErrorText error={error} />

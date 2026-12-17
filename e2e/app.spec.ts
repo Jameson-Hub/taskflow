@@ -65,7 +65,7 @@ test("a new account gets its own empty board, and can add a task and finish it",
   await expect(done.getByText("☑ 1/2")).toBeVisible();
 });
 
-test("an invite link brings someone into the workspace with their own password", async ({ page, browser }) => {
+test("an invite link brings in a member, who can only view others' tasks, and the admin can change their role", async ({ page, browser }) => {
   const workspace = `Invite ${unique()}`;
   await signUp(page, workspace);
   await page.getByRole("link", { name: "Team" }).click();
@@ -86,7 +86,106 @@ test("an invite link brings someone into the workspace with their own password",
   await joiner.getByRole("button", { name: "Join workspace" }).click();
   await expect(joiner.getByText(workspace)).toBeVisible();
   await expect(joiner.getByText("Member", { exact: true })).toBeVisible();
+  await expect(joiner.getByRole("link", { name: "Team" })).toHaveCount(0);
+
+  // Then the admin changes their role. Folded in here to stay under the sign-up rate limit.
+  await page.getByRole("link", { name: "Board", exact: true }).click();
+  // A task the member will only be able to view: someone else's, with a label and a checklist.
+  await page.getByRole("button", { name: "+ New task" }).click();
+  await page.getByLabel("Title").fill("Admin's task");
+  await page.getByLabel("Add a label").fill("ops");
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Add a checklist item").fill("Check the logs");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Create task" }).click();
+
+  await joiner.reload();
+  // View-only shows the label and checklist, without controls that do nothing.
+  await joiner.getByText("Admin's task").click();
+  const viewing = joiner.getByRole("dialog");
+  await expect(viewing.locator(".label-chip", { hasText: "ops" })).toBeVisible();
+  await expect(viewing.getByText("Check the logs")).toBeVisible();
+  await expect(viewing.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
+  await expect(viewing.getByLabel("Add a label")).toHaveCount(0);
+  await expect(viewing.getByLabel("Add a checklist item")).toHaveCount(0);
+  await joiner.keyboard.press("Escape");
+
+  // Each change sticks, and the person's own screen follows it: only admins get the Team page.
+  // The team list loads at sign-in, so a reload picks up the person who just joined.
+  await page.getByRole("link", { name: "Team" }).click();
+  await page.reload();
+  for (const [role, label, team] of [
+    ["manager", "Manager", 0],
+    ["admin", "Admin", 1],
+    ["member", "Member", 0],
+  ] as const) {
+    await page.getByLabel("Role for E2E Joiner").selectOption(role);
+    // The select only moves once the save lands, so this waits for it before the member reloads.
+    await expect(page.getByLabel("Role for E2E Joiner")).toHaveValue(role);
+    await joiner.reload();
+    await expect(joiner.locator(".whoami")).toContainText(label);
+    await expect(joiner.getByRole("link", { name: "Team" })).toHaveCount(team);
+  }
+  await page.reload();
+  await expect(page.getByLabel("Role for E2E Joiner")).toHaveValue("member");
+
+  // The only admin can't demote themself, and the select goes back.
+  await page.getByLabel("Role for E2E Admin").selectOption("member");
+  await expect(page.getByText("A workspace needs at least one admin")).toBeVisible();
+  await expect(page.getByLabel("Role for E2E Admin")).toHaveValue("admin");
+
+  await page.getByRole("link", { name: "Activity" }).click();
+  await expect(page.getByText("changed E2E Joiner's role from Member to Manager")).toBeVisible();
+  await expect(page.getByText("changed E2E Joiner's role from Manager to Admin")).toBeVisible();
+  await expect(page.getByText("changed E2E Joiner's role from Admin to Member")).toBeVisible();
   await joiner.close();
+});
+
+test("closing a task with unsaved edits asks first", async ({ page }) => {
+  // The demo needs no sign-up, and this test never saves, so it leaves the demo as it was.
+  await page.goto("/");
+  await page.getByRole("button", { name: /Manager/ }).click();
+  const card = page.locator(".card").first();
+  const original = (await card.locator(".card-title").textContent())!;
+
+  // Answers every prompt (OK or Cancel, as set) and keeps what it asked, so a missing prompt fails the test.
+  const asked: string[] = [];
+  let answer: "accept" | "dismiss" = "dismiss";
+  page.on("dialog", (d) => {
+    asked.push(d.message());
+    void d[answer]();
+  });
+  const close = page.getByRole("button", { name: "Close", exact: true });
+
+  // No edits: closes without asking.
+  await card.click();
+  await expect(page.getByLabel("Title")).toHaveValue(original);
+  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("Title")).toHaveCount(0);
+  expect(asked).toEqual([]);
+
+  // Edited: Esc asks, and Cancel keeps the edit.
+  await card.click();
+  await page.getByLabel("Title").fill("Edited, never saved");
+  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("Title")).toHaveValue("Edited, never saved");
+  expect(asked).toEqual(["Discard your unsaved changes?"]);
+
+  // ✕ asks too, and OK throws the edit away.
+  answer = "accept";
+  await close.click();
+  await expect(page.getByLabel("Title")).toHaveCount(0);
+  expect(asked).toHaveLength(2);
+  await expect(page.locator(".card", { hasText: original }).first()).toBeVisible();
+  await expect(page.locator(".card", { hasText: "Edited, never saved" })).toHaveCount(0);
+
+  // So does a half-filled new task.
+  await page.getByRole("button", { name: "+ New task" }).click();
+  await page.getByLabel("Title").fill("Half typed");
+  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("Title")).toHaveCount(0);
+  expect(asked).toHaveLength(3);
+  await expect(page.locator(".card", { hasText: "Half typed" })).toHaveCount(0);
 });
 
 test("the board works from the keyboard: shortcuts, and moving a card without a mouse", async ({ page }) => {

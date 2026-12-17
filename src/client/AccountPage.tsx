@@ -62,7 +62,10 @@ export function AccountPage({ me, team, setTeam, onDeleted }: Props) {
           <input name="current" type="password" autoComplete="current-password" required />
         </label>
         <label>
-          New password <span className="muted">(12+ characters)</span>
+          {/* A wrapper, because the label is a grid: bare text and the hint would land on separate rows. */}
+          <span>
+            New password <span className="muted">(12+ characters)</span>
+          </span>
           <input name="next" type="password" autoComplete="new-password" minLength={12} required />
         </label>
         <button className="primary">Change password</button>
